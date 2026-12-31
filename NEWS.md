@@ -1,3 +1,9 @@
+# gdl 0.0.0.9005
+
+* The workflows now name each action from outside the lab by its full commit,
+  with the version in a comment, so an action's owner cannot change the code that they run.
+  Dependabot now proposes updates of both each week.
+
 # gdl 0.0.0.9004
 
 * The documentation check (`R-check-docs.yml`) now calls the shared `check-extra.yml` workflow
