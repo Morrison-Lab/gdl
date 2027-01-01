@@ -1,7 +1,7 @@
 # gdl 0.0.0.9006
 
 * The workflows now ask for only the permissions that they need.
-  The checkout step no longer stores the job's token.
+  The checkout steps in this repository's own workflow files no longer store the job's token.
   A new check, `lint-workflows.yml`, fails a pull request that brings such a problem back.
 
 * The `/document` and `/style` comment commands no longer run a pull request's code with a token that can write.
