@@ -1,28 +1,19 @@
-# Workflow derived from https://github.com/r-lib/actions/tree/v2/examples
-# Need help debugging build failures? Start at https://github.com/r-lib/actions#where-to-find-help
-# Deploys altdoc for Pull Requests, releases, and pushes to main branch.
-# PRs are deployed to /preview/pr<number>/
-# Main branch is deployed to /dev/ (development docs)
-# Releases are deployed to / (stable docs)
+# Renders the package's altdoc site, and deploys each version to gh-pages:
+# - a pull request to /pr-preview/pr-<number>/, until the pull request closes
+# - main to /dev/
+# - a release to /latest-tag/ and /vX.Y.Z/, and nothing for a prerelease
+# The site root redirects to /dev/ after a push to main, and to /latest-tag/ after the newest release.
+# With gdl's first release, set `root-landing-target: latest-tag` below,
+# or the next push to main points the root back at /dev/.
+# Settings: https://morrison-lab.github.io/gha/reference/altdoc-multiversion-docs.html
+# One job runs the package's code with a token that can only read,
+# and a second job, which runs none of it, deploys the result (Morrison-Lab/gha#3379).
+# Don't name a concurrency group `gh-pages` here: the called workflow uses that name.
 on:
   pull_request:
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - closed
-    # uncomment the following lines to restrict when this workflow runs:
-    # paths:
-    #   - 'man/**'
-    #   - 'altdoc/**'
-    #   - 'vignettes/**'
-    #   - '_quarto.yml'
-    #   - '.github/workflows/docs.yaml'
-    #   - 'README.md'
-    #   - 'index.qmd'
+    types: [opened, reopened, synchronize, closed]
   push:
-    branches:
-      - main
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -35,252 +26,45 @@ on:
         options:
           - dev
           - stable
+      release_tag:
+        description: Stable release tag to deploy when version=stable (for example, v1.2.3)
+        required: false
+        type: string
 
 name: docs
 
-env:
-    PREVIEW_BRANCH: gh-pages
+permissions: {}
 
 jobs:
-  docs:
-    runs-on: ubuntu-latest
-    if: ${{ !(github.event_name == 'pull_request' && github.event.action == 'closed') }}
-    timeout-minutes: 30
-    # Only restrict concurrency for non-PR jobs
-    concurrency:
-      group: docs-${{ github.event_name != 'pull_request' || github.run_id }}
-    env:
-      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
-    # This job builds a pull request's code beside a token that can write.
-    # A fork's token can only read, and a branch's author can already push.
-    # Splitting the build from the deploy is tracked in
-    # https://github.com/Morrison-Lab/gha/issues/3379
+  site:
     permissions:
       contents: write
       pull-requests: write
-      issues: write
+    uses: Morrison-Lab/gha/.github/workflows/altdoc-multiversion-docs.yml@v3
+    with:
+      dispatch-version: ${{ github.event.inputs.version }}
+      dispatch-release-tag: ${{ github.event.inputs.release_tag }}
+      setup-julia: true
+      version-dropdown-title-template: 'Version: {version}'
+      r-packages: |
+        d-morrison/altdoc@recursive-qmd-search
+        quarto-dev/quarto-r
+        any::sessioninfo
+        local::.
+      # DESCRIPTION still names the site's old address.
+      legacy-base-urls: https://d-morrison.github.io/gdl/
+
+  # The branch ruleset requires a check named `docs`,
+  # and a called workflow reports only names such as `site / build`.
+  docs:
+    needs: site
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-          submodules: recursive
-          # fetch-depth: 0 fetches all history and tags, which the version
-          # dropdown script needs to discover all release tags
-          fetch-depth: 0
-
-      - name: Set up Quarto
-        uses: quarto-dev/quarto-actions/setup@8a96df13519ee81fd526f2dfca5962811136661b  # v2.2.0
-        with:
-          tinytex: true
-
-      - name: Set up Julia
-        uses: julia-actions/setup-julia@da908477b5db94c10ffce8cfea9f2b3b9d5db687  # v3.0.3
-
-      - uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
-        with:
-          use-public-rspm: true
-
-      - name: Install R dependencies
-        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a  # v2.14.1
-        with:
-          needs: |
-            connect
-            website
-          extra-packages: |
-            d-morrison/altdoc@recursive-qmd-search
-            quarto-dev/quarto-r
-            any::sessioninfo
-            local::.
-
-      # Verify development environment is properly configured
-      - name: Verify development environment
-        shell: bash
-        run: |
-          echo "=== Development Environment Status ==="
-          export QUARTO_LOG_LEVEL=DEBUG
-          # Check R installation
-          Rscript -e 'cat("R version:", R.version.string, "\n")'
-
-          # Verify Quarto is installed and working
-          echo ""
-          echo "=== Quarto Status ==="
-          quarto --version
-          quarto check
-
-          echo ""
-          echo "Development environment setup complete!"
-
-      - name: Generate version dropdown
-        run: python3 .github/scripts/generate_version_dropdown.py
-
-      - name: Build site
-        # uncomment the next two lines to get full debugging output
+      - name: Report the site's result
         env:
-          # Signal to roxygen `@examplesIf` that this is a docs build:
-          # examples that hit live CRAN/GitHub render here but skip in
-          # R-CMD-check (which doesn't set this var).
-          GDL_DOCS_BUILD: "true"
-          # QUARTO_LOG_LEVEL: DEBUG
-        timeout-minutes: 20
+          RESULT: ${{ needs.site.result }}
         run: |
-          # If parallel = TRUE in render_docs()
-          # future::plan(future::multicore)
-          # sessioninfo::session_info() # already done in Install R dependencies
-          altdoc::render_docs(verbose = TRUE, parallel = FALSE, freeze = FALSE)
-        shell: Rscript {0}
-
-      # If event is workflow_dispatch with stable selected, deploy to root
-      - name: '[dispatch stable] Set documentation subdirectory to root'
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.version == 'stable'
-        run: |
-          echo "subdir=" >> "$GITHUB_ENV"
-
-      # If event is workflow_dispatch with dev selected, deploy to /dev/
-      - name: '[dispatch dev] Set documentation subdirectory to /dev/'
-        if: github.event_name == 'workflow_dispatch' && github.event.inputs.version == 'dev'
-        run: |
-          echo "subdir=dev" >> "$GITHUB_ENV"
-
-      # If event is a release, deploy stable docs to root
-      - name: "[release] Set documentation subdirectory to root"
-        if: github.event_name == 'release'
-        run: |
-          echo "subdir=" >> "$GITHUB_ENV"
-
-      # If event is a push to main, deploy development docs to /dev/
-      - name: "[main] Set documentation subdirectory to /dev/"
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        run: |
-          echo "subdir=dev" >> "$GITHUB_ENV"
-
-      - name: Debug subdir
-        run: |
-          echo "Subdir is set to: ${subdir:-}"
-
-      - name: Deploy to GitHub pages 🚀
-        if: github.event_name != 'pull_request'
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
-        with:
-          clean-exclude: |
-            pr-preview
-            dev
-            v[0-9]*
-          branch: gh-pages # potentially different from ${{ env.PREVIEW_BRANCH }}
-          folder: docs
-          target-folder: ${{ env.subdir }}
-
-      # On release, also deploy docs to a versioned subdirectory (e.g. /v1.0.0/)
-      # so previous releases remain accessible after future releases overwrite root.
-      - name: "[release] Deploy to version subdirectory"
-        if: github.event_name == 'release'
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
-        with:
-          clean: false
-          branch: gh-pages
-          folder: docs
-          target-folder: ${{ github.ref_name }}
-
-      # Pre-release only: when there are no releases yet, the site root
-      # has no stable docs and returns 404. Detect that and gate the
-      # root-redirect steps below so we never overwrite stable docs.
-      - name: "[dev] Check for pre-release state"
-        id: pre_release
-        if: github.event_name != 'pull_request' && env.subdir == 'dev'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # On any gh failure (rate limit, transient network, auth
-          # blip) fall back to "1" — i.e. assume a release exists, so
-          # `is_pre_release=false`, so the redirect step is SKIPPED.
-          # This is the safe default: the dangerous case is writing
-          # the dev redirect over stable root docs after the first
-          # release. Worst case with this fallback is that the root
-          # returns 404 for one deploy before the first release; that
-          # corrects itself on the next successful run. Defaulting to
-          # "0" instead would risk clobbering stable docs, which is
-          # invisible to users until they hit the redirect.
-          count=$(gh release list --repo "${GITHUB_REPOSITORY}" --limit 1 \
-            --json tagName --jq 'length' 2>/dev/null || echo "1")
-          echo "Release count: $count"
-          if [ "$count" = "0" ]; then
-            echo "is_pre_release=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "is_pre_release=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      # When deploying dev docs *before the first release*, drop a redirect
-      # at the site root so https://<owner>.github.io/<repo>/ resolves to
-      # /dev/. After the first release publishes stable docs at root, we
-      # stop writing this redirect so we don't clobber stable docs.
-      - name: "[dev] Build root redirect to /dev/"
-        if: steps.pre_release.outputs.is_pre_release == 'true'
-        run: |
-          mkdir -p root-redirect
-          # Write each line explicitly via printf so the resulting
-          # index.html has no leading whitespace. (A standard heredoc
-          # would preserve the YAML-block indent on every line —
-          # functionally harmless because browsers ignore it, but
-          # cosmetically ugly. `<<-EOF` only strips tabs, and embedding
-          # tabs inside a YAML run block tends to get mangled by
-          # editors, so printf is the most portable option.)
-          printf '%s\n' \
-            '<!doctype html>' \
-            '<html lang="en">' \
-            '<head>' \
-            '  <meta charset="utf-8">' \
-            '  <title>Redirecting to development docs</title>' \
-            '  <meta http-equiv="refresh" content="0; url=./dev/">' \
-            '  <link rel="canonical" href="./dev/">' \
-            '</head>' \
-            '<body>' \
-            '  Redirecting to <a href="./dev/">./dev/</a>…' \
-            '</body>' \
-            '</html>' \
-            > root-redirect/index.html
-
-      # clean: false here is intentional and asymmetric with the deploy
-      # above (which uses clean: true + clean-exclude). This step writes
-      # only `/index.html` and must NOT wipe `dev/`, `pr-preview/`, or
-      # `v*/` trees that the previous step (or PR previews) just wrote.
-      # The pre_release gate ensures we don't run this after a stable
-      # release; the first release deploy overwrites this redirect.
-      - name: "[dev] Deploy root redirect"
-        if: steps.pre_release.outputs.is_pre_release == 'true'
-        uses: JamesIves/github-pages-deploy-action@fa24774553152dd7873cd16ebd8d959b010c5445  # v4.9.0
-        with:
-          clean: false
-          branch: gh-pages
-          folder: root-redirect
-          target-folder: ""
-
-      - name: Deploy PR Preview
-        id: preview-step
-        if: github.event_name == 'pull_request'
-        uses: rossjrw/pr-preview-action@873417d2df72380da1f3978378fb58560bcde976  # v1.8.2
-        with:
-          source-dir: docs
-          preview-branch: ${{ env.PREVIEW_BRANCH }}
-          comment: "false"
-          wait-for-pages-deployment: false
-
-      # following https://github.com/rossjrw/pr-preview-action?tab=readme-ov-file#customise-the-sticky-comment:
-      - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
-        if: steps.preview-step.outputs.deployment-action == 'deploy' && env.deployment_status == 'success'
-        with:
-          header: pr-preview
-          recreate: true
-          message: |
-              [PR Preview Action](https://github.com/rossjrw/pr-preview-action) ${{ steps.preview-step.outputs.action-version }}
-              :---:
-              | <p><img src="https://qr.rossjrw.com/?url=${{ steps.preview-step.outputs.preview-url }}" height="100" align="right" alt="QR code for preview link"></p> :rocket: View preview at <br> ${{ steps.preview-step.outputs.preview-url }} <br><br>
-              | <h6>Built to branch [`${{ env.PREVIEW_BRANCH }}`](${{ github.server_url }}/${{ github.repository }}/tree/${{ env.PREVIEW_BRANCH }}) at ${{ steps.preview-step.outputs.action-start-time }}. <br> Preview will be ready when the [GitHub Pages deployment](${{ github.server_url }}/${{ github.repository }}/deployments) is complete. <br><br> </h6>
-
-      - uses: marocchino/sticky-pull-request-comment@c3e6139e1aa911ef0265c0fbefdcf036f68acdfe  # v4.0.2
-        if: steps.preview-step.outputs.deployment-action == 'remove' && env.deployment_status == 'success'
-        with:
-            header: pr-preview
-            message: |
-                [PR Preview Action](https://github.com/rossjrw/pr-preview-action) ${{ steps.preview-step.outputs.action-version }}
-                :---:
-                Preview removed because the pull request was closed.
-                ${{ steps.preview-step.outputs.action-start-time }}
+          echo "The site's build and deploy ended with: $RESULT"
+          [ "$RESULT" = success ]
