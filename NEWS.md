@@ -1,3 +1,9 @@
+# gdl 0.0.0.9006
+
+* The workflows now ask for only the permissions that they need.
+  The checkout step no longer stores the job's token.
+  A new check, `lint-workflows.yml`, fails a pull request that brings such a problem back.
+
 # gdl 0.0.0.9005
 
 * The workflows now name each action from outside the lab by its full commit,
