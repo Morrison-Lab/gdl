@@ -51,6 +51,10 @@ jobs:
       group: docs-${{ github.event_name != 'pull_request' || github.run_id }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    # This job builds a pull request's code beside a token that can write.
+    # A fork's token can only read, and a branch's author can already push.
+    # Splitting the build from the deploy is tracked in
+    # https://github.com/Morrison-Lab/gha/issues/3379
     permissions:
       contents: write
       pull-requests: write
