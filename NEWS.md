@@ -1,3 +1,15 @@
+# gdl 0.0.0.9007
+
+* The documentation site is now built by the shared `altdoc-multiversion-docs.yml` workflow
+  in [`Morrison-Lab/gha`](https://github.com/Morrison-Lab/gha) instead of this package's own copy.
+  One job builds the site with a token that can only read, and a second job deploys it.
+  A pull request's preview is now removed when the pull request closes,
+  and the menu bar shows the version beside the title.
+  The site's root still redirects to `/dev/`, and the first stable release will go to `/latest-tag/`.
+
+* The examples of `graph_downloads()` now run for the site when `IN_ALTDOC` is set,
+  which the shared workflow does, in place of `GDL_DOCS_BUILD`.
+
 # gdl 0.0.0.9006
 
 * The workflows now ask for only the permissions that they need.
