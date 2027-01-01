@@ -389,7 +389,8 @@ ul.task-list li input[type="checkbox"] {
 <section id="gdl-0.0.0.9006" class="level1">
 <h1>gdl 0.0.0.9006</h1>
 <ul>
-<li>The workflows now ask for only the permissions that they need. The checkout step no longer stores the job’s token. A new check, <code>lint-workflows.yml</code>, fails a pull request that brings such a problem back.</li>
+<li><p>The workflows now ask for only the permissions that they need. The checkout step no longer stores the job’s token. A new check, <code>lint-workflows.yml</code>, fails a pull request that brings such a problem back.</p></li>
+<li><p>The <code>/document</code> and <code>/style</code> comment commands no longer run a pull request’s code with a token that can write. One job runs the code with a token that can only read, and a second job pushes the changed files.</p></li>
 </ul>
 </section>
 <section id="gdl-0.0.0.9005" class="level1">
