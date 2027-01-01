@@ -6,6 +6,8 @@
 
 * The `/document` and `/style` comment commands no longer run a pull request's code with a token that can write.
   One job runs the code with a token that can only read, and a second job pushes the changed files.
+  The commands refuse a pull request from a fork, since the workflow's token cannot push there,
+  and stop when the branch changes while they run.
 
 # gdl 0.0.0.9005
 
