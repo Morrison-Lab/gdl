@@ -1,3 +1,14 @@
+# gdl 0.0.0.9006
+
+* The workflows now ask for only the permissions that they need.
+  The checkout steps in this repository's own workflow files no longer store the job's token.
+  A new check, `lint-workflows.yml`, fails a pull request that brings such a problem back.
+
+* The `/document` and `/style` comment commands no longer run a pull request's code with a token that can write.
+  One job runs the code with a token that can only read, and a second job pushes the changed files.
+  The commands refuse a pull request from a fork, since the workflow's token cannot push there,
+  and stop when the branch changes while they run.
+
 # gdl 0.0.0.9005
 
 * The workflows now name each action from outside the lab by its full commit,

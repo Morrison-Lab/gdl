@@ -51,6 +51,10 @@ jobs:
       group: docs-${{ github.event_name != 'pull_request' || github.run_id }}
     env:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    # This job builds a pull request's code beside a token that can write.
+    # A fork's token can only read, and a branch's author can already push.
+    # Splitting the build from the deploy is tracked in
+    # https://github.com/Morrison-Lab/gha/issues/3379
     permissions:
       contents: write
       pull-requests: write
@@ -58,6 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
+          persist-credentials: false
           submodules: recursive
           # fetch-depth: 0 fetches all history and tags, which the version
           # dropdown script needs to discover all release tags
@@ -128,29 +133,29 @@ jobs:
       - name: '[dispatch stable] Set documentation subdirectory to root'
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.version == 'stable'
         run: |
-          echo "subdir=" >> $GITHUB_ENV
+          echo "subdir=" >> "$GITHUB_ENV"
 
       # If event is workflow_dispatch with dev selected, deploy to /dev/
       - name: '[dispatch dev] Set documentation subdirectory to /dev/'
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.version == 'dev'
         run: |
-          echo "subdir=dev" >> $GITHUB_ENV
+          echo "subdir=dev" >> "$GITHUB_ENV"
 
       # If event is a release, deploy stable docs to root
       - name: "[release] Set documentation subdirectory to root"
         if: github.event_name == 'release'
         run: |
-          echo "subdir=" >> $GITHUB_ENV
+          echo "subdir=" >> "$GITHUB_ENV"
 
       # If event is a push to main, deploy development docs to /dev/
       - name: "[main] Set documentation subdirectory to /dev/"
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: |
-          echo "subdir=dev" >> $GITHUB_ENV
+          echo "subdir=dev" >> "$GITHUB_ENV"
 
       - name: Debug subdir
         run: |
-          echo "Subdir is set to: ${{ env.subdir }}"
+          echo "Subdir is set to: ${subdir:-}"
 
       - name: Deploy to GitHub pages 🚀
         if: github.event_name != 'pull_request'
