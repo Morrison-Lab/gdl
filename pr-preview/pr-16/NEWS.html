@@ -390,7 +390,7 @@ ul.task-list li input[type="checkbox"] {
 <h1>gdl 0.0.0.9006</h1>
 <ul>
 <li><p>The workflows now ask for only the permissions that they need. The checkout steps in this repository’s own workflow files no longer store the job’s token. A new check, <code>lint-workflows.yml</code>, fails a pull request that brings such a problem back.</p></li>
-<li><p>The <code>/document</code> and <code>/style</code> comment commands no longer run a pull request’s code with a token that can write. One job runs the code with a token that can only read, and a second job pushes the changed files.</p></li>
+<li><p>The <code>/document</code> and <code>/style</code> comment commands no longer run a pull request’s code with a token that can write. One job runs the code with a token that can only read, and a second job pushes the changed files. The commands refuse a pull request from a fork, since the workflow’s token cannot push there, and stop when the branch changes while they run.</p></li>
 </ul>
 </section>
 <section id="gdl-0.0.0.9005" class="level1">
